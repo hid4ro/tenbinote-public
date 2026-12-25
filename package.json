@@ -1,0 +1,25 @@
+{
+  "name": "tenbin",
+  "private": true,
+  "version": "0.50.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --test tests/*.test.js",
+    "typecheck": "tsc --noEmit -p jsconfig.json"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.119.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "vite": "6.4.5",
+    "@types/react": "19.2.14",
+    "typescript": "5.8.3",
+    "@types/react-dom": "19.2.3"
+  }
+}

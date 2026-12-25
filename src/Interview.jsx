@@ -1,0 +1,37 @@
+import Icon from './Icon.jsx';
+import React,{useState,useRef} from 'react';
+import {parseImportJson, makeId,downloadJson} from './core.js';
+import {blankQuestion,parseInterview,interviewFile,aiTemplate,isFav,countFavs,toggleFavQuestion,filterQuestionEntries} from './interviewIO.js';
+export default function Interview({work,onChange}){
+ const [companyId,setCompanyId]=useState(work.companies[0]?.id||''),[index,setIndex]=useState(0),[query,setQuery]=useState(''),[favOnly,setFavOnly]=useState(false),[show,setShow]=useState(false),[editing,setEditing]=useState(false),[message,setMessage]=useState(''),[pending,setPending]=useState(null);
+ const fileRef=useRef(null);
+ const company=work.companies.find(c=>c.id===companyId)||work.companies[0];
+ const decks=work.interviewDecks||[];
+ const companyDecks=decks.filter(d=>d.companyId===company?.id||(!d.companyId&&d.id===company?.id));
+ const questions=companyDecks.flatMap(d=>d.questions||[]);
+ const selected=questions[index]||questions[0];
+ const selectedIndex=questions[index]?index:0;
+ const favCount=countFavs(questions);
+ const entries=filterQuestionEntries(questions,{query,favOnly});
+ const save=qs=>onChange([...decks.filter(d=>!companyDecks.includes(d)),{id:companyDecks[0]?.id||makeId(),companyId:company.id,title:company.name+' 想定問答',questions:qs}]);
+ const patch=changes=>save(questions.map((q,i)=>i===selectedIndex?{...q,...changes}:q));
+ const toggleFav=i=>save(toggleFavQuestion(questions,i));
+ const choose=e=>{setCompanyId(e.target.value);setIndex(0);setEditing(false);setShow(false);setQuery('');setFavOnly(false);setPending(null);setMessage('')};
+ const load=async file=>{if(!file)return;try{if(file.size>2500000)throw new Error('ファイルは2.5MB以下にしてください。');const input=parseImportJson(await file.text());const qs=parseInterview(input);setPending({questions:qs,name:input.company?.name||'企業名未指定',targetId:company.id});setMessage('')}catch(e){setMessage(e.message)}};
+ const apply=append=>{if(pending.targetId!==company.id)return;save(append?[...questions,...pending.questions]:pending.questions);setIndex(append?questions.length:0);setPending(null);setEditing(false);setShow(false);setMessage('想定問答を取り込みました。保存状態は画面上部で確認できます。')};
+ return <div className="content-stack interview-page"><div className="page-heading"><span className="eyebrow">INTERVIEW NOTEBOOK</span><h1>企業別の想定問答</h1></div>
+ {!company?<div className="empty">候補タブから企業を追加してください。</div>:<>
+ <div className="panel"><label className="setting-row">企業を選択<select aria-label="想定問答の企業" value={company.id} onChange={choose}>{work.companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+ <p className="small muted">{company.name} · {questions.length}件の質問</p>
+ <div className="utility-actions"><button className="primary" onClick={()=>{save([...questions,blankQuestion()]);setIndex(questions.length);setEditing(true);setQuery('')}}><Icon name="plus" size={17}/>質問追加</button><button className="subtle" onClick={()=>downloadJson('interview_'+company.id+'.json',interviewFile(company,questions))}><Icon name="download" size={17}/>JSON保存</button><button className="subtle" onClick={()=>fileRef.current.click()}><Icon name="upload" size={17}/>JSON読込</button></div>
+ <input ref={fileRef} type="file" accept=".json,application/json" className="visually-hidden" onChange={e=>{load(e.target.files?.[0]);e.target.value=''}}/>
+ {pending&&<div className="warning"><p>「{pending.name}」の{pending.questions.length}件を「{company.name}」へ取り込みます。企業情報・予定・他社の想定問答は変更しません。</p><div className="button-row import-actions"><button className="primary" onClick={()=>apply(true)}>今の質問に追加</button><button className="subtle" onClick={()=>{if(!questions.length||confirm('この企業の質問を置き換えます。必要な場合は先にJSON保存してください。'))apply(false)}}>質問を置換</button><button className="subtle" onClick={()=>setPending(null)}>キャンセル</button></div></div>}
+ {message&&<p role="status">{message}</p>}
+ </div>
+ <details className="panel"><summary>AIに想定問答を作ってもらうには</summary><ol><li>「AI用ひな形を保存」で、選択企業の求人情報とJSON形式をダウンロードします。</li><li>ChatGPTなどのAIにファイルを添付し、自分の経歴・実績を加えて「instructionsに従って想定問答をJSONで作成して」と依頼します。</li><li>返ってきたJSONを「JSON読込」から取り込み、内容を確認・編集します。</li></ol><p className="small muted">企業情報や経歴を外部AIへ渡す前に、共有してよい内容か確認してください。アプリからAIへの自動送信はありません。</p><button className="subtle" onClick={()=>downloadJson('interview_ai_template_'+company.id+'.json',aiTemplate(company))}>AI用ひな形を保存</button></details>
+ <div className="interview-layout"><div className="question-list panel"><div className="question-search"><input aria-label="面接の質問を検索" placeholder="質問・回答を検索" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" className={'preset fav-filter'+(favOnly?' selected':'')} aria-pressed={favOnly} disabled={!favCount&&!favOnly} onClick={()=>setFavOnly(!favOnly)}><Icon name="star" size={13} filled={favOnly}/>お気に入りだけ表示（{favCount}）</button></div><div className="question-scroll">{entries.map(({q,i})=><div key={i} className={'question-row'+(isFav(q)?' fav':'')}><button className={'question-button '+(i===selectedIndex?'current':'')} onClick={()=>{setIndex(i);setShow(false)}}><span>Q{i+1}</span>{q.q}</button><button type="button" className={'fav-star'+(isFav(q)?' on':'')} aria-pressed={isFav(q)} aria-label={`Q${i+1}を${isFav(q)?'お気に入りから外す':'お気に入りに追加'}`} title={isFav(q)?'お気に入りから外す':'お気に入りに追加'} onClick={()=>toggleFav(i)}><Icon name="star" size={16} filled={isFav(q)}/></button></div>)}</div>{!questions.length&&<p>この企業の想定問答はまだありません。質問追加かJSON読み込みから作成できます。</p>}{!!questions.length&&!entries.length&&<p className="small muted">{favOnly?'お気に入りマークを付けた質問はまだありません。質問の右側にある星マークで追加できます。':'検索に一致する質問がありません。'}</p>}</div>
+ {selected&&<article className="cue-card panel"><div className="button-row cue-toolbar"><button className="subtle" onClick={()=>setEditing(!editing)}>{editing?'編集を閉じる':'質問・回答を編集'}</button><button type="button" className={'subtle fav-toggle-btn'+(isFav(selected)?' on':'')} aria-pressed={isFav(selected)} onClick={()=>toggleFav(selectedIndex)}><Icon name="star" size={15} filled={isFav(selected)}/>{isFav(selected)?'お気に入り済み':'お気に入りに追加'}</button><button className="link-button danger-text" onClick={()=>{if(confirm('この質問を削除しますか？')){save(questions.filter((_,i)=>i!==selectedIndex));setIndex(Math.max(0,selectedIndex-1))}}}>質問を削除</button></div>
+ {editing?<div className="form-grid">{[['q','質問'],['head','要点'],['flow','話す順番'],['ans','回答全文'],['warn','注意']].map(([key,label])=><label key={key} className="full">{label}<textarea rows={key==='ans'?8:2} value={selected[key]||''} onChange={e=>patch({[key]:e.target.value})}/></label>)}<label className="full">キーワード（1行に1つ）<textarea rows="4" value={(selected.keys||[]).join('\n')} onChange={e=>patch({keys:e.target.value.split('\n')})}/></label></div>:<><div className="cue-head"><span className="cue-q">Q{selectedIndex+1}</span><div className="cue-titles"><h2>{selected.q}</h2><h3>{selected.head}</h3></div>{isFav(selected)&&<span className="pill fav-pill"><Icon name="star" size={11} filled/>お気に入り</span>}</div><div className="keyword-row">{selected.keys?.map((k,i)=><span key={i}>{k}</span>)}</div><div className="cue-flow"><span className="eyebrow">話す順番</span><p>{selected.flow}</p></div><button className="subtle" onClick={()=>setShow(!show)}>{show?'回答全文を隠す':'回答全文を表示する'}</button>{show&&<div className="full-answer">{selected.ans}</div>}{selected.warn&&<div className="warning">{selected.warn}</div>}</>}
+ </article>}</div></>}
+ </div>
+}
